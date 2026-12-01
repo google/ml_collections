@@ -380,6 +380,52 @@ class ConfigDictTest(parameterized.TestCase):
     cfg.string = None
     cfg.string = 'tom'
 
+  def testTypePreservedAfterNone(self):
+    """Tests that field types are preserved after assigning None."""
+    c = config_dict.ConfigDict({'a': 1})
+    c.a = None
+    self.assertIsNone(c.a)
+    self.assertEqual(c.get_type('a'), int)
+    with self.assertRaisesRegex(TypeError, "field 'a'"):
+      c.a = 'string'
+    c.a = 2
+    self.assertEqual(c.a, 2)
+
+    # Preserved across ConfigDict copy, copy_and_resolve_references, and pickle.
+    c.a = None
+    c_copy = config_dict.ConfigDict(c)
+    with self.assertRaises(TypeError):
+      c_copy.a = 'string'
+    c_resolved = c.copy_and_resolve_references()
+    with self.assertRaises(TypeError):
+      c_resolved.a = 'string'
+    c_pickled = pickle.loads(pickle.dumps(c))
+    with self.assertRaises(TypeError):
+      c_pickled.a = 'string'
+
+    # ignore_type() allows changing type or clearing remembered type.
+    with c.ignore_type():
+      c.a = 'string'
+    self.assertEqual(c.a, 'string')
+    c.a = None
+    with self.assertRaises(TypeError):
+      c.a = 1
+    with c.ignore_type():
+      c.a = None
+    c.a = 1
+    self.assertEqual(c.a, 1)
+
+    # Deleting a field clears its remembered type.
+    c.a = None
+    del c['a']
+    c.a = 'string'
+    self.assertEqual(c.a, 'string')
+
+    # Field initialized as None can still take any type.
+    c_none = config_dict.ConfigDict({'a': None})
+    c_none.a = 'string'
+    self.assertEqual(c_none.a, 'string')
+
   def testIgnoreType(self):
     cfg = config_dict.ConfigDict({
         'string': 'This is a string',
