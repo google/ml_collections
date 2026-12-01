@@ -681,6 +681,54 @@ class FieldReferenceTest(parameterized.TestCase):
     with self.assertRaises(TypeError):
       x.get()
 
+  def testOpChangingType(self):
+    a = config_dict.FieldReference(None, int)
+    b = config_dict.FieldReference(None, int)
+
+    a_tuple = config_dict.FieldReference(
+        a, field_type=tuple, op=config_dict._Op(lambda x: (x,), ())
+    )
+    b_tuple = config_dict.FieldReference(
+        b, field_type=tuple, op=config_dict._Op(lambda x: (x,), ())
+    )
+    c = a_tuple + b_tuple
+
+    self.assertEqual(a_tuple.get_type(), tuple)
+    self.assertEqual(b_tuple.get_type(), tuple)
+    self.assertEqual(c.get_type(), tuple)
+    self.assertIsNone(a_tuple.get())
+    self.assertIsNone(c.get())
+
+    a.set(1)
+    b.set(2)
+    self.assertEqual(a_tuple.get(), (1,))
+    self.assertEqual(b_tuple.get(), (2,))
+    self.assertEqual(c.get(), (1, 2))
+
+    # Non-FieldReference default with op changing type.
+    direct = config_dict.FieldReference(
+        1, field_type=tuple, op=config_dict._Op(lambda x: (x,), ())
+    )
+    self.assertEqual(direct.get_type(), tuple)
+    self.assertEqual(direct.get(), (1,))
+
+    # Mismatched op result raises TypeError when field_type is explicit.
+    bad_ref = config_dict.FieldReference(
+        a, field_type=tuple, op=config_dict._Op(str, ())
+    )
+    with self.assertRaises(TypeError):
+      bad_ref.get()
+    a.set(None)
+    self.assertIsNone(bad_ref.get())
+
+    # Without op, mismatched field_type still raises TypeError on init.
+    with self.assertRaises(TypeError):
+      config_dict.FieldReference(1, field_type=tuple)
+    with self.assertRaises(TypeError):
+      config_dict.FieldReference(
+          config_dict.FieldReference(1), field_type=tuple
+      )
+
   def testNoType(self):
     self.assertRaisesRegex(TypeError, 'field_type should be a type.*',
                            config_dict.FieldReference, None, 0)
