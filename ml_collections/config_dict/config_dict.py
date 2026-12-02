@@ -582,6 +582,12 @@ def _configdict_fill_seed(seed, initial_dictionary, visit_map=None):
       value = ConfigDict(value, allow_dotted_keys=seed.allow_dotted_keys)  # pyrefly: ignore[bad-argument-type]
 
     seed.__setattr__(key, value)
+    if isinstance(initial_dictionary, ConfigDict):
+      # pylint:disable=protected-access
+      field_type = initial_dictionary._field_types.get(key)
+      if field_type is not None:
+        seed._field_types[key] = field_type
+      # pylint:enable=protected-access
 
 
 class ConfigDict:
@@ -689,6 +695,7 @@ class ConfigDict:
       initial_dictionary = initial_dictionary.as_configdict()
 
     super(ConfigDict, self).__setattr__('_fields', {})
+    super(ConfigDict, self).__setattr__('_field_types', {})
     super(ConfigDict, self).__setattr__('_locked', False)
     super(ConfigDict, self).__setattr__('_type_safe', type_safe)
     super(ConfigDict, self).__setattr__('_convert_dict', convert_dict)
@@ -890,6 +897,7 @@ class ConfigDict:
           )
       )
 
+    expected_type = _NoneType
     if key in self._fields:
       field = self._fields[key]
       try:
@@ -898,10 +906,11 @@ class ConfigDict:
           field.set(value, self._type_safe)
           return
 
-        if not _should_skip_type_check(field, value):
+        expected_type = self._field_types.get(key, type(field))
+        if not _should_skip_type_check(expected_type, value):
           if isinstance(value, dict) and self._convert_dict:
             value = type(self)(value, type_safe=self._type_safe)
-          value = _safe_cast(value, type(field), self._type_safe)
+          value = _safe_cast(value, expected_type, self._type_safe)
       except TypeError as e:
         raise TypeError(
             f"Could not override field '{key}' (reference). {e}"
@@ -918,6 +927,10 @@ class ConfigDict:
           value.set(value_cd, False)
 
     self._fields[key] = value
+    if value is None and self._type_safe and expected_type is not _NoneType:
+      self._field_types[key] = expected_type
+    else:
+      self._field_types.pop(key, None)
 
   def _generate_did_you_mean_message(self, request, message=''):
     if isinstance(request, (int, float)):
@@ -950,6 +963,7 @@ class ConfigDict:
 
     try:
       del self._fields[key]
+      self._field_types.pop(key, None)
     except KeyError as e:
       raise KeyError(self._generate_did_you_mean_message(key, str(e)))
 
@@ -1297,6 +1311,9 @@ class ConfigDict:
         '_locked', self.is_locked)
     super(ConfigDict, config_dict_copy).__setattr__(
         '_type_safe', self.is_type_safe)
+    # pylint:disable=protected-access
+    config_dict_copy._field_types.update(self._field_types)
+    # pylint:enable=protected-access
     return config_dict_copy
 
   def __setstate__(self, state):
@@ -1310,6 +1327,9 @@ class ConfigDict:
     )
     for field in state['_fields']:
       self[field] = state['_fields'][field]
+    super(ConfigDict, self).__setattr__(
+        '_field_types', dict(state.get('_field_types', {}))
+    )
     if state['_locked']:
       # Don't call self.lock() here as that recurses into its children. With
       # circular references that can lead to attempts to lock other instances
@@ -1366,6 +1386,8 @@ class ConfigDict:
     field = self.__getattr__(key)
     if isinstance(self._fields[key], FieldReference):
       return self._fields[key].get_type()
+    elif key in self._field_types:
+      return self._field_types[key]
     else:
       return type(field)
 
@@ -1569,14 +1591,14 @@ class ConfigDict:
       )
 
 
-def _should_skip_type_check(old_value, new_value) -> bool:
+def _should_skip_type_check(old_type, new_value) -> bool:
   """Returns True if the type check should be skipped."""
 
   if not isinstance(new_value, FieldReference):
     return False
   # Skip type checking if value is a FieldReference of the same type, or
   # FieldReference is generic type.
-  if new_value.get_type() in (type(old_value), object):
+  if new_value.get_type() in (old_type, object):
     return True
   else:
     return False
