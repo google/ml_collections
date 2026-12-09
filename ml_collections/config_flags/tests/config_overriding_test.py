@@ -849,6 +849,63 @@ class ConfigDictFlagTest(_ConfigFlagTestCase, parameterized.TestCase):
   here are mostly sanity checks.
   """
 
+  @parameterized.parameters('config+', 'config[prod]', 'config.v1', 'config[')
+  def testLiteralFlagNameOverrides(self, name):
+    values = flags.FlagValues()
+    argv = ['./program', f'--{name}.value=2', f'--no{name}.enabled']
+    holder = config_flags.DEFINE_config_dict(
+        name,
+        config_dict.ConfigDict({'value': 1, 'enabled': True}),
+        flag_values=values,
+        sys_argv=argv,
+    )
+    values(argv)
+    self.assertEqual(holder.value.value, 2)
+    self.assertFalse(holder.value.enabled)
+
+  @parameterized.parameters('config+', 'config[prod]', 'config.v1', 'config[')
+  def testLiteralConfigFileFlagName(self, name):
+    values = flags.FlagValues()
+    argv = [
+        './program',
+        f'--{name}={_TEST_CONFIG_FILE}',
+        f'--{name}.integer=42',
+    ]
+    holder = config_flags.DEFINE_config_file(
+        name,
+        default='does_not_exist.py',
+        flag_values=values,
+        sys_argv=argv,
+    )
+    values(argv)
+    self.assertEqual(holder.value.integer, 42)
+
+  def testLiteralFlagNameDoesNotMatchOtherFlags(self):
+    values = flags.FlagValues()
+    argv = ['./program', '--configXv1.other=2']
+    flags.DEFINE_integer('configXv1.other', 1, '', flag_values=values)
+    holder = config_flags.DEFINE_config_dict(
+        'config.v1',
+        config_dict.ConfigDict({'value': 1}),
+        flag_values=values,
+        sys_argv=argv,
+    )
+    values(argv)
+    self.assertEqual(holder.value.value, 1)
+    self.assertEqual(values['configXv1.other'].value, 2)
+
+  @parameterized.parameters('config+', 'config[prod]', 'config.v1', 'config[')
+  def testLiteralFlagNamePreservesOverrideOrderCheck(self, name):
+    values = flags.FlagValues()
+    argv = [
+        './program',
+        f'--{name}.integer=42',
+        f'--{name}={_TEST_CONFIG_FILE}',
+    ]
+    config_flags.DEFINE_config_file(name, flag_values=values, sys_argv=argv)
+    with self.assertRaises(config_flags.FlagOrderError):
+      values(argv)
+
   def testBasicUsage(self):
     values = _parse_flags('./program', config=_simple_config())
     self.assertIn('test_config', values)
