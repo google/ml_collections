@@ -877,12 +877,13 @@ class _ConfigFlag(flags.Flag):
     overrides = dict()
     config_index = self._FindConfigSpecified(argv)
     for i, arg in enumerate(argv):
-      if re.match(r'-{{1,2}}(no)?{}\.'.format(self.name), arg):
+      match = re.match(r'-{{1,2}}(no)?{}\.'.format(re.escape(self.name)), arg)
+      if match:
         if config_index > 0 and i < config_index:
           raise FlagOrderError('Found {} in argv before a value for --{} '
                                'was specified'.format(arg, self.name))
         arg_name = arg.split('=', 1)[0]
-        override_name = arg_name.split('.', 1)[1]
+        override_name = arg_name[match.end() :]
         # Reinsert override_name into overrides to keep the order of
         # the "last" flag.
         overrides[override_name] = overrides.pop(override_name, None)
@@ -898,7 +899,10 @@ class _ConfigFlag(flags.Flag):
     """
     for i, arg in enumerate(argv):
       # '-(-)config' followed by '=' or at the end of the string.
-      if re.match(r'^-{{1,2}}{}(=|$)'.format(self.name), arg) is not None:
+      if (
+          re.match(r'^-{{1,2}}{}(=|$)'.format(re.escape(self.name)), arg)
+          is not None
+      ):
         return i
     return -1
 
