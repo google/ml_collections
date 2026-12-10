@@ -396,6 +396,48 @@ class ConfigDictTest(parameterized.TestCase):
       cfg.tuple[0].float = 'string'
       cfg.dict.float = 'string'
 
+  @parameterized.parameters(False, True)
+  def testIgnoreTypeWithConfigCycle(self, indirect):
+    cfg = config_dict.ConfigDict({'value': 1})
+    child = config_dict.ConfigDict({'value': 2}) if indirect else cfg
+    cfg.child = child
+    child.parent = cfg
+
+    with cfg.ignore_type():
+      cfg.value = 'root'
+      child.value = 'child'
+      self.assertFalse(cfg.is_type_safe)
+      self.assertFalse(child.is_type_safe)
+
+    self.assertTrue(cfg.is_type_safe)
+    self.assertTrue(child.is_type_safe)
+    with self.assertRaises(TypeError):
+      cfg.value = 1
+    with self.assertRaises(TypeError):
+      child.value = 2
+
+  def testIgnoreTypeRestoresSharedChildrenAfterError(self):
+    child = config_dict.ConfigDict({'value': 1})
+    unsafe_child = config_dict.ConfigDict({'value': 2}, type_safe=False)
+    items = [child, {'child': child}, unsafe_child]
+    items.append(items)
+    cfg = config_dict.ConfigDict({'items_list': items})
+
+    with self.assertRaisesRegex(ValueError, 'stop'):
+      with cfg.ignore_type():
+        self.assertFalse(child.is_type_safe)
+        self.assertFalse(unsafe_child.is_type_safe)
+        with child.ignore_type():
+          child.value = 'changed'
+        self.assertFalse(child.is_type_safe)
+        raise ValueError('stop')
+
+    self.assertTrue(cfg.is_type_safe)
+    self.assertTrue(child.is_type_safe)
+    self.assertFalse(unsafe_child.is_type_safe)
+    with self.assertRaises(TypeError):
+      child.value = 1
+
   def testTypeUnsafe(self):
     """Tests lack of type safe checking."""
     cfg = config_dict.ConfigDict(_get_test_dict(), type_safe=False)
