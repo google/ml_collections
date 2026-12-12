@@ -672,6 +672,20 @@ class ConfigFileFlagTest(_ConfigFlagTestCase, parameterized.TestCase):
     self.assertIn(flags.FLAGS['flag'],
                   flags.FLAGS.flags_by_module_dict()[argv_0])
 
+  def testIndexedOverrideBeforeParent(self):
+    with self.assertRaises(config_flags.FlagOrderError):
+      _parse_flags(
+          f'./program --test_config={_TEST_CONFIG_FILE}'
+          ' --test_config.list[0]=9 --test_config.list=[4,5]'
+      )
+
+  def testIndexedOverrideAfterParent(self):
+    values = _parse_flags(
+        f'./program --test_config={_TEST_CONFIG_FILE}'
+        ' --test_config.list=[4,5] --test_config.list[0]=9'
+    )
+    self.assertEqual(values.test_config.list, [9, 5])
+
   def testFlagOrder(self):
     with self.assertRaisesWithLiteralMatch(
         config_flags.FlagOrderError,
