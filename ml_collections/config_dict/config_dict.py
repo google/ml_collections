@@ -2129,14 +2129,18 @@ def recursive_rename(conf, old_name, new_name):
     A ConfigDict which is a copy of conf but with all instances of old_name
     replaced with new_name.
   """
-  new_conf = ConfigDict()
-  for name, c in conf.items():
-    if isinstance(c, ConfigDict):
-      new_c = recursive_rename(c, old_name, new_name)
-    else:
-      new_c = c
-    if name == old_name:
-      setattr(new_conf, new_name, new_c)
-    else:
-      setattr(new_conf, name, new_c)
-  return new_conf
+  copies = {}
+
+  def rename(source):
+    if id(source) in copies:
+      return copies[id(source)]
+    result = ConfigDict()
+    # Register the copy before descending into cycles or shared children.
+    copies[id(source)] = result
+    for name, value in source.items():
+      if isinstance(value, ConfigDict):
+        value = rename(value)
+      setattr(result, new_name if name == old_name else name, value)
+    return result
+
+  return rename(conf)
