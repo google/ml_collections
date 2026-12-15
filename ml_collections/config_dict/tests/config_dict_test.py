@@ -1538,6 +1538,24 @@ class ConfigDictUpdateTest(absltest.TestCase):
     cfg = config_dict.ConfigDict(dict(a=1))
     self.assertTrue(yaml.load(cfg.to_yaml(), yaml.UnsafeLoader)._convert_dict)
 
+  def testRecursiveRenamePreservesSharedChildren(self):
+    cfg = config_dict.ConfigDict()
+    cfg.left = config_dict.create(old=1)
+    cfg.right = cfg.left
+    renamed = config_dict.recursive_rename(cfg, 'old', 'new')
+    self.assertIs(renamed.left, renamed.right)
+    self.assertEqual(renamed.left.new, 1)
+    self.assertIsNot(renamed.left, cfg.left)
+    self.assertEqual(cfg.left.old, 1)
+
+  def testRecursiveRenameCycle(self):
+    cfg = config_dict.create(old=1)
+    cfg.parent = cfg
+    renamed = config_dict.recursive_rename(cfg, 'old', 'new')
+    self.assertIs(renamed.parent, renamed)
+    self.assertEqual(renamed.new, 1)
+    self.assertEqual(cfg.old, 1)
+
   def testRecursiveRename(self):
     """Test recursive_rename.
 
