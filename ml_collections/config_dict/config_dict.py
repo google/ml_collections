@@ -223,6 +223,8 @@ class FieldReference:
     print(ref_plus_ten.get())  # Prints 8 because ref's value is -2
   """
 
+  _enforce_op_type = False
+
   def __init__(self, default, field_type=None, op=None, required=False):
     """Creates an instance of FieldReference.
 
@@ -245,6 +247,7 @@ class FieldReference:
           default value.
       ValueError: If both the default value and field_type is None.
     """
+    explicit_field_type = field_type is not None
     if field_type is None:
       if default is None:
         raise ValueError('Default value cannot be None if field_type is None')
@@ -263,13 +266,21 @@ class FieldReference:
         raise TypeError('field_type should be a type, not {}'
                         .format(type(field_type)))
 
-    self._field_type = field_type
-    self.set(default)
-
     if required and op is not None:
       raise ValueError('Cannot set required to True if op is not None')
+
+    self._field_type = field_type
     self._required = required
-    self._ops = [] if op is None else [op]
+    if op is not None:
+      # `default` is the input to `op`, while `field_type` is the output type.
+      self._value = default
+      self._ops = [op]
+      if explicit_field_type:
+        self._enforce_op_type = True
+      if isinstance(default, FieldReference) and self.has_cycle():
+        raise MutabilityError('Found cycle in reference graph.')
+    else:
+      self.set(default)
 
   def has_cycle(self, visited=None):
     """Finds cycles in the reference graph.
@@ -316,6 +327,7 @@ class FieldReference:
     """
     # Disable ops.
     self._ops = []
+    self.__dict__.pop('_enforce_op_type', None)
 
     if value is None:
       self._value = None
@@ -361,6 +373,15 @@ class FieldReference:
       else:
         value = op.fn(value, *args)
       value = _get_computed_value(value)
+    if (
+        self._ops
+        and self._enforce_op_type
+        and _is_type_safety_violation(value, self._field_type)
+    ):
+      raise TypeError(
+          f'Operation result {value!r} is of type {type(value)} '
+          f'but should be of type {self._field_type}'
+      )
     return value
 
   def get_type(self):
@@ -385,7 +406,7 @@ class FieldReference:
     args = [_safe_cast(arg, self._field_type) for arg in args]
     return FieldReference(
         self,
-        field_type=self._field_type,
+        field_type=None,
         op=_Op(fn, args))
 
   def _apply_cast_op(self, field_type):
@@ -496,6 +517,8 @@ class FieldReference:
     # TODO(sergomez): Remove default for _required (and potentially the whole
     #                 __setstate__ method) after June 2019.
     self._required = state.get('_required', False)
+    if '_enforce_op_type' in state:
+      self._enforce_op_type = state['_enforce_op_type']
 
   def __nonzero__(self):
     raise NotImplementedError(
