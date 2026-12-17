@@ -1329,33 +1329,30 @@ class ConfigDict:
   @contextlib.contextmanager
   def ignore_type(self):
     """Context manager which temporarily turns off type safety recursively."""
-    original_type_safety = self._type_safe
-
-    managers = []
+    original_type_safety = []
     visited = set()
-    fields = list(self._fields.items())
-    while fields:
-      field = fields.pop()
-      if id(field) in visited:
-        continue
-
-      visited.add(id(field))
-      if isinstance(field, ConfigDict):
-        managers.append(field.ignore_type)
-      # Recursively add elements in nested collections.
-      elif isinstance(field, collections_abc.Mapping):
-        fields.extend(field.items())
-      elif isinstance(field, (collections_abc.Sequence, collections_abc.Set)):
-        fields.extend(field)
-
-    super(ConfigDict, self).__setattr__('_type_safe', False)
+    fields = [self]
     try:
-      with contextlib.ExitStack() as stack:
-        for manager in managers:
-          stack.enter_context(manager())
-        yield self
+      while fields:
+        field = fields.pop()
+        if id(field) in visited:
+          continue
+        visited.add(id(field))
+
+        if isinstance(field, ConfigDict):
+          original_type_safety.append((field, field._type_safe))
+          super(ConfigDict, field).__setattr__('_type_safe', False)
+          fields.extend(field._fields.values())
+        elif isinstance(field, collections_abc.Mapping):
+          fields.extend(field.values())
+        elif isinstance(field, (collections_abc.Sequence, collections_abc.Set)):
+          if not isinstance(field, (str, bytes)):
+            fields.extend(field)
+
+      yield self
     finally:
-      super(ConfigDict, self).__setattr__('_type_safe', original_type_safety)
+      for field, type_safe in original_type_safety:
+        super(ConfigDict, field).__setattr__('_type_safe', type_safe)
 
   def get_type(self, key):
     """Returns type of the field associated with a key."""
