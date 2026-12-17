@@ -2016,19 +2016,25 @@ class _BestEffortCustomJSONEncoder(CustomJSONEncoder):
     try:
       return super(_BestEffortCustomJSONEncoder, self).default(obj)
     except TypeError:
-      if isinstance(obj, set):
-        return sorted(list(obj))
-      elif inspect.isfunction(obj):
-        return 'function {}'.format(obj.__name__)
-      elif dataclasses.is_dataclass(obj):
-        return dataclasses.asdict(obj)
-      elif (hasattr(obj, '__dict__') and
-            obj.__dict__ and
-            not inspect.isclass(obj)):  # Instantiated object's variables
-        return dict(obj.__dict__)
-      elif hasattr(obj, '__str__'):
+      try:
+        if isinstance(obj, set):
+          return sorted(list(obj))
+        elif inspect.isfunction(obj):
+          return 'function {}'.format(obj.__name__)
+        elif dataclasses.is_dataclass(obj):
+          return dataclasses.asdict(obj)
+        elif (
+            hasattr(obj, '__dict__')
+            and obj.__dict__
+            and not inspect.isclass(obj)
+        ):  # Instantiated object's variables
+          return dict(obj.__dict__)
+      except Exception:  # pylint: disable=broad-except
+        # Fall back to string representation below.
+        pass
+      try:
         return 'unserializable object: {}'.format(obj)
-      else:
+      except Exception:  # pylint: disable=broad-except
         return 'unserializable object of type: {}'.format(type(obj))
 
 

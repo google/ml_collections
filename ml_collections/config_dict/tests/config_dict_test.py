@@ -63,6 +63,55 @@ class _TestClassNoStr:
   pass
 
 
+class _UndeepcopyableObject:
+
+  def __deepcopy__(self, memo):
+    del memo
+    raise TypeError('cannot deepcopy _UndeepcopyableObject')
+
+  def __repr__(self):
+    return '_UndeepcopyableObject()'
+
+
+@dataclasses.dataclass
+class _DataclassWithUndeepcopyableField:
+  ok_field: int
+  bad_field: _UndeepcopyableObject
+
+
+class _FailingDictClass:
+
+  @property
+  def __dict__(self):
+    raise RuntimeError('__dict__ access failed')
+
+  def __str__(self):
+    return 'failing_dict_str'
+
+
+class _FailingStrClass:
+  __slots__ = ()
+
+  def __str__(self):
+    raise RuntimeError('__str__ failed')
+
+
+class _FailingDictAndStrClass:
+
+  @property
+  def __dict__(self):
+    raise RuntimeError('__dict__ access failed')
+
+  def __str__(self):
+    raise RuntimeError('__str__ failed')
+
+
+_TEST_DATACLASS_WITH_UNDEEPCOPYABLE_FIELD = _DataclassWithUndeepcopyableField(
+    ok_field=1, bad_field=_UndeepcopyableObject()
+)
+_TEST_UNORDERABLE_SET = {1, 'a'}
+
+
 _TEST_DICT_BEST_EFFORT = dict(_TEST_DICT)
 _TEST_DICT_BEST_EFFORT.update({
     'unserializable': _TestClass,
@@ -792,6 +841,84 @@ class ConfigDictTest(parameterized.TestCase):
         ).strip(),
         _JSON_TEST_CONFIGDICT_WITH_DATACLASS.strip(),
     )
+
+  @parameterized.named_parameters(
+      dict(
+          testcase_name='dataclass_with_undeepcopyable_field',
+          value=_TEST_DATACLASS_WITH_UNDEEPCOPYABLE_FIELD,
+          expected=(
+              'unserializable object:'
+              f' {_TEST_DATACLASS_WITH_UNDEEPCOPYABLE_FIELD}'
+          ),
+      ),
+      dict(
+          testcase_name='unorderable_set',
+          value=_TEST_UNORDERABLE_SET,
+          expected=f'unserializable object: {_TEST_UNORDERABLE_SET}',
+      ),
+      dict(
+          testcase_name='failing_dict',
+          value=_FailingDictClass(),
+          expected='unserializable object: failing_dict_str',
+      ),
+      dict(
+          testcase_name='failing_str',
+          value=_FailingStrClass(),
+          expected=f'unserializable object of type: {_FailingStrClass}',
+      ),
+      dict(
+          testcase_name='failing_dict_and_str',
+          value=_FailingDictAndStrClass(),
+          expected=f'unserializable object of type: {_FailingDictAndStrClass}',
+      ),
+  )
+  def testJSONConversionBestEffortHandlesExceptions(self, value, expected):
+    # Note: for dataclasses with an un-deepcopyable field (such as a field
+    # failing inside `dataclasses.asdict`), this currently degrades the whole
+    # dataclass to a string. Shallow per-field serialization could partially
+    # serialize valid fields instead, in which case update the expected value
+    # for `dataclass_with_undeepcopyable_field`.
+    cfg = config_dict.ConfigDict({'ok': 1, 'bad': value})
+    self.assertEqual(
+        json.loads(cfg.to_json_best_effort()),
+        {'ok': 1, 'bad': expected},
+    )
+
+  # The cases below are currently unsupported by `to_json_best_effort()` and
+  # still raise because they fail outside `_BestEffortCustomJSONEncoder`'s
+  # fallback (either inside `CustomJSONEncoder.default` for `FieldReference` or
+  # inside `json.dumps` before `default()` is called). Support could be added,
+  # but would require more invasive changes to `to_json_best_effort()` /
+  # `FieldReference` handling; update this test if support is added later.
+  @parameterized.named_parameters(
+      dict(
+          testcase_name='unset_required_field_reference',
+          cfg_dict={'ok': 1, 'req': config_dict.required_placeholder(int)},
+          json_kwargs={},
+          expected_exception=config_dict.RequiredValueError,
+          error_regex='None value found in required reference',
+      ),
+      dict(
+          testcase_name='non_primitive_dict_key_without_skipkeys',
+          cfg_dict={'ok': 1, 'nested': {(1, 2): 'value'}},
+          json_kwargs={},
+          expected_exception=TypeError,
+          error_regex='keys must be',
+      ),
+      dict(
+          testcase_name='mixed_type_dict_keys_with_sort_keys',
+          cfg_dict={'ok': 1, 'nested': {1: 'a', 'b': 2}},
+          json_kwargs={'sort_keys': True, 'skipkeys': True},
+          expected_exception=TypeError,
+          error_regex="'<' not supported",
+      ),
+  )
+  def testJSONConversionBestEffortCurrentlyUnsupportedCases(
+      self, cfg_dict, json_kwargs, expected_exception, error_regex
+  ):
+    cfg = config_dict.ConfigDict(cfg_dict)
+    with self.assertRaisesRegex(expected_exception, error_regex):
+      cfg.to_json_best_effort(**json_kwargs)
 
   def testJSONConversionTopLevel(self):
     """Tests JSON serialization."""
