@@ -462,17 +462,37 @@ class FieldReference:
   def __pow__(self, other):
     return self._apply_op(operator.pow, other)
 
+  def __rpow__(self, other):
+    rpow = functools.partial(operator.pow, other)
+    return self._apply_op(rpow)
+
   def __mod__(self, other):
     return self._apply_op(operator.mod, other)
+
+  def __rmod__(self, other):
+    rmod = functools.partial(operator.mod, other)
+    return self._apply_op(rmod)
 
   def __and__(self, other):
     return self._apply_op(operator.and_, other)
 
+  def __rand__(self, other):
+    rand = functools.partial(operator.and_, other)
+    return self._apply_op(rand)
+
   def __or__(self, other):
     return self._apply_op(operator.or_, other)
 
+  def __ror__(self, other):
+    ror = functools.partial(operator.or_, other)
+    return self._apply_op(ror)
+
   def __xor__(self, other):
     return self._apply_op(operator.xor, other)
+
+  def __rxor__(self, other):
+    rxor = functools.partial(operator.xor, other)
+    return self._apply_op(rxor)
 
   def __neg__(self):
     return self._apply_op(operator.neg)

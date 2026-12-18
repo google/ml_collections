@@ -503,6 +503,32 @@ class FieldReferenceTest(parameterized.TestCase):
     self._test_binary_operator(initial_value, other_value, operator.xor,
                                true_value, new_initial_value, new_true_value)
 
+  @parameterized.named_parameters(
+      ('Add', operator.add, 10, 3, 5, (13, 15)),
+      ('Sub', operator.sub, 10, 3, 5, (7, 5)),
+      ('Mul', operator.mul, 10, 3, 5, (30, 50)),
+      ('TrueDiv', operator.truediv, 10, 4, 5, (2.5, 2.0)),
+      ('FloorDiv', operator.floordiv, 10, 4, 5, (2, 2)),
+      ('Pow', operator.pow, 2, 3, 4, (8, 16)),
+      ('Mod', operator.mod, 10, 4, 7, (2, 3)),
+      ('And', operator.and_, True, True, False, (True, False)),
+      ('Or', operator.or_, False, False, True, (False, True)),
+      ('Xor', operator.xor, True, True, False, (False, True)),
+  )
+  def testReflectedBinaryOperators(self, op, left, initial, new, expected):
+    """Checks `op(left, ref)`, where the plain value is the left operand."""
+    ref = config_dict.FieldReference(initial)
+    result = op(left, ref)
+    self.assertEqual(result.get(), expected[0])
+
+    config = config_dict.ConfigDict()
+    config.a = initial
+    config.result = op(left, config.get_ref('a'))
+    self.assertEqual(config.result, expected[0])
+
+    config.a = new
+    self.assertEqual(config.result, expected[1])
+
   @parameterized.parameters(
       {
           'initial_value': 3,
