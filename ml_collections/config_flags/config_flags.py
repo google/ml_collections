@@ -919,7 +919,7 @@ class _ConfigFlag(flags.Flag):
     for i, override_a in enumerate(overrides, 1):
       for override_b in overrides[i:]:
         # verify if override_b will overwrite override_a
-        if override_a.startswith(override_b + '.'):
+        if override_a.startswith((override_b + '.', override_b + '[')):
           raise FlagOrderError(
               f'Flag --{self.name}.{override_b} is provided after '
               f'--{self.name}.{override_a} and '
