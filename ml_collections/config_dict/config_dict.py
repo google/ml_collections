@@ -1302,6 +1302,9 @@ class ConfigDict:
   def __setstate__(self, state):
     """Recreates ConfigDict from its dict representation."""
     self.__init__()
+    super(ConfigDict, self).__setattr__(
+        '_sort_keys', state.get('_sort_keys', True)
+    )
     super(ConfigDict, self).__setattr__('_type_safe', state['_type_safe'])
     super(ConfigDict, self).__setattr__('_convert_dict',
                                         state.get('_convert_dict', True))

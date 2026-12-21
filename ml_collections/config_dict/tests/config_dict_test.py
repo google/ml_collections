@@ -1314,6 +1314,15 @@ class ConfigDictTest(parameterized.TestCase):
     self.assertIsInstance(pickle_cfg, config_dict.ConfigDict)
     self.assertEqual(str(cfg), str(pickle_cfg))
 
+  def testPicklingPreservesInsertionOrder(self):
+    cfg = config_dict.ConfigDict(sort_keys=False)
+    cfg.z = 1
+    cfg.a = 2
+    restored = pickle.loads(pickle.dumps(cfg))
+    self.assertEqual(list(restored), ['z', 'a'])
+    restored.b = 3
+    self.assertEqual(list(restored), ['z', 'a', 'b'])
+
   def testPicklingLockedWithCircularReference(self):
     cfg = config_dict.ConfigDict()
     cfg.a = 1.0
