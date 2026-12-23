@@ -900,7 +900,15 @@ class ConfigDict:
 
         if not _should_skip_type_check(field, value):
           if isinstance(value, dict) and self._convert_dict:
-            value = type(self)(value, type_safe=self._type_safe)
+            # Subclasses with custom constructors may not accept this option.
+            if type(self).__init__ is ConfigDict.__init__:
+              value = type(self)(
+                  value,
+                  type_safe=self._type_safe,
+                  allow_dotted_keys=self.allow_dotted_keys,
+              )
+            else:
+              value = type(self)(value, type_safe=self._type_safe)
           value = _safe_cast(value, type(field), self._type_safe)
       except TypeError as e:
         raise TypeError(
@@ -909,12 +917,18 @@ class ConfigDict:
 
     if self._convert_dict:
       if isinstance(value, dict):
-        value = ConfigDict(value, self._type_safe)
+        value = ConfigDict(
+            value, self._type_safe, allow_dotted_keys=self.allow_dotted_keys
+        )
       elif isinstance(value, FieldReference):
         # TODO(sergomez): We should consider using value.get_type().
         ref_type = _NoneType if value.empty() else type(value.get())
         if ref_type is dict or ref_type is FrozenConfigDict:
-          value_cd = ConfigDict(value.get(), self._type_safe)
+          value_cd = ConfigDict(
+              value.get(),
+              self._type_safe,
+              allow_dotted_keys=self.allow_dotted_keys,
+          )
           value.set(value_cd, False)
 
     self._fields[key] = value
