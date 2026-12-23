@@ -1018,6 +1018,42 @@ class ConfigDictTest(parameterized.TestCase):
     with self.assertRaises(AttributeError):
       cfg.b.c = 6
 
+  def testAssignedDictAllowsDottedKeys(self):
+    cfg = config_dict.ConfigDict(allow_dotted_keys=True)
+    cfg.subcfg = {'nested': {'a.b': 1}}
+    self.assertEqual(cfg.subcfg.nested['a.b'], 1)
+
+  def testReplacementDictAllowsDottedKeys(self):
+    cfg = config_dict.ConfigDict({'subcfg': {}}, allow_dotted_keys=True)
+    cfg['subcfg'] = {'a.b': 2}
+    self.assertEqual(cfg.subcfg['a.b'], 2)
+
+  def testReplacementDictPreservesCustomConstructor(self):
+    class CustomConfig(config_dict.ConfigDict):
+
+      def __init__(self, initial_dictionary=None, type_safe=True):
+        super().__init__(
+            initial_dictionary, type_safe=type_safe, allow_dotted_keys=True
+        )
+
+    cfg = CustomConfig()
+    cfg.subcfg = CustomConfig()
+    cfg.subcfg = {'a.b': 2}
+    self.assertIsInstance(cfg.subcfg, CustomConfig)
+    self.assertEqual(cfg.subcfg['a.b'], 2)
+
+  def testAssignedDictReferenceAllowsDottedKeys(self):
+    cfg = config_dict.ConfigDict(allow_dotted_keys=True)
+    ref = config_dict.FieldReference({'a.b': 3})
+    cfg.subcfg = ref
+    self.assertIs(cfg.subcfg, ref.get())
+    self.assertEqual(cfg.subcfg['a.b'], 3)
+
+  def testAssignedDictDisallowsDottedKeysByDefault(self):
+    cfg = config_dict.ConfigDict()
+    with self.assertRaises(ValueError):
+      cfg.subcfg = {'a.b': 1}
+
   def testToDictConversion(self):
     """Tests whether references are correctly handled when calling to_dict."""
     cfg = config_dict.ConfigDict()
