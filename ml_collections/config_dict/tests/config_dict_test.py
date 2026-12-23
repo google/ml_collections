@@ -1532,6 +1532,21 @@ class ConfigDictUpdateTest(absltest.TestCase):
     self.assertEqual(cfg.b.c.d, 3)
     self.assertEqual(cfg.b.c.e, 4)
 
+  def testUpdateFromFlattenedWithSuffixAfterIndex(self):
+    cfg = config_dict.ConfigDict({'widths': [32, 64], 'widths[0]_backup': 80})
+    cfg.update_from_flattened_dict({'widths[0]_backup': 128})
+    self.assertEqual(cfg['widths[0]_backup'], 128)
+    self.assertEqual(cfg.widths, [32, 64])
+
+  def testUpdateFromFlattenedWithSuffixInParent(self):
+    cfg = config_dict.ConfigDict({
+        'layers': [config_dict.ConfigDict({'width': 32})],
+        'layers[0]_backup': {'width': 80},
+    })
+    cfg.update_from_flattened_dict({'layers[0]_backup.width': 128})
+    self.assertEqual(cfg['layers[0]_backup'].width, 128)
+    self.assertEqual(cfg.layers[0].width, 32)
+
   def testUpdateFromFlattenedWithPrefix(self):
     cfg = config_dict.ConfigDict({'a': 1, 'b': {'c': {'d': 2}}})
     updates = {'a': 2, 'b.c.d': 3}
