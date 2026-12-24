@@ -1310,6 +1310,10 @@ class ConfigDictTest(parameterized.TestCase):
     self.assertEqual(list(cfg.keys()), [1, 'b'])
     self.assertEqual(str(cfg), '1: a\nb: 2\n')
 
+    # Adding a key of another type keeps each type in its own order.
+    cfg = config_dict.ConfigDict({"a'b": 1, 'a': 2, 10: 3, 2: 4})
+    self.assertEqual(list(cfg.keys()), [2, 10, 'a', "a'b"])
+
   def testPickling(self):
     """Tests whether ConfigDict can be pickled and unpickled."""
     cfg = _get_test_config_dict()

@@ -830,12 +830,16 @@ class ConfigDict:
         return collections.OrderedDict(sorted(self._fields.items()))
       except TypeError:
         # Keys of different types cannot be compared, so group them by type.
-        return collections.OrderedDict(
-            sorted(
-                self._fields.items(),
-                key=lambda item: (type(item[0]).__name__, repr(item[0])),
-            )
-        )
+        groups = collections.defaultdict(list)
+        for item in self._fields.items():
+          groups[type(item[0]).__name__].append(item)
+        ordered = collections.OrderedDict()
+        for _, items in sorted(groups.items()):
+          try:
+            ordered.update(sorted(items, key=lambda item: item[0]))
+          except TypeError:
+            ordered.update(sorted(items, key=lambda item: repr(item[0])))
+        return ordered
     else:
       return self._fields
 
