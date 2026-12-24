@@ -826,7 +826,16 @@ class ConfigDict:
   def _ordered_fields(self):
     """Returns ordered dict shallow cast of _fields member."""
     if self._sort_keys:
-      return collections.OrderedDict(sorted(self._fields.items()))
+      try:
+        return collections.OrderedDict(sorted(self._fields.items()))
+      except TypeError:
+        # Keys of different types cannot be compared, so group them by type.
+        return collections.OrderedDict(
+            sorted(
+                self._fields.items(),
+                key=lambda item: (type(item[0]).__name__, repr(item[0])),
+            )
+        )
     else:
       return self._fields
 

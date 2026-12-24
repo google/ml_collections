@@ -1305,6 +1305,11 @@ class ConfigDictTest(parameterized.TestCase):
     with self.assertRaises(AttributeError):
       cfg.__setattr__('__class__', 'abc')
 
+  def testMixedKeyTypes(self):
+    cfg = config_dict.ConfigDict({'b': 2, 1: 'a'})
+    self.assertEqual(list(cfg.keys()), [1, 'b'])
+    self.assertEqual(str(cfg), '1: a\nb: 2\n')
+
   def testPickling(self):
     """Tests whether ConfigDict can be pickled and unpickled."""
     cfg = _get_test_config_dict()
