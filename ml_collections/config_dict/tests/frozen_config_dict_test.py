@@ -358,6 +358,36 @@ class FrozenConfigDictTest(absltest.TestCase):
     # Ensure Python realizes FrozenConfigDict is hashable
     self.assertIsInstance(_test_frozenconfigdict(), collections_abc.Hashable)
 
+  def testEqualSetsAndFrozensetsHaveTheSameHash(self):
+    for labels in (set(), {1, 2}, {'a', 'b'}):
+      with self.subTest(labels=labels):
+        mutable = config_dict.FrozenConfigDict({'labels': labels})
+        immutable = config_dict.FrozenConfigDict({'labels': frozenset(labels)})
+
+        self.assertEqual(mutable, immutable)
+        self.assertEqual(hash(mutable), hash(immutable))
+        self.assertEqual({mutable: 'found'}[immutable], 'found')
+        self.assertEqual(len({mutable, immutable}), 1)
+
+  def testNestedEqualSetsAndFrozensetsHaveTheSameHash(self):
+    for left, right in (
+        (
+            {'nested': {'labels': {1, 2}}},
+            {'nested': {'labels': frozenset({1, 2})}},
+        ),
+        ({'nested': [{1, 2}]}, {'nested': [frozenset({1, 2})]}),
+        (
+            {'nested': config_dict.FieldReference({1, 2})},
+            {'nested': config_dict.FieldReference(frozenset({1, 2}))},
+        ),
+    ):
+      with self.subTest(left=left, right=right):
+        mutable = config_dict.FrozenConfigDict(left)
+        immutable = config_dict.FrozenConfigDict(right)
+        self.assertEqual(mutable, immutable)
+        self.assertEqual(hash(mutable), hash(immutable))
+        self.assertEqual({mutable: 'found'}[immutable], 'found')
+
   def testUnhashableType(self):
     """Ensures __hash__() fails if FrozenConfigDict has unhashable value."""
     unhashable_fcd = config_dict.FrozenConfigDict(
