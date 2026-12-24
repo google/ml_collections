@@ -1913,6 +1913,9 @@ class FrozenConfigDict(ConfigDict):
         frozen_1 = FrozenConfigDict(d_1)
         frozen_2 = FrozenConfigDict(d_2)
 
+    Sets and frozensets with equal elements have the same hash because they
+    compare equal in Python.
+
     Note: This implementation relies on the particulars of the FrozenConfigDict
     structure. For example, the fact that lists and tuples cannot contain dicts
     or ConfigDicts is crucial, as is the fact that any loop in the reference
@@ -1933,7 +1936,7 @@ class FrozenConfigDict(ConfigDict):
     def value_hash(value):
       """Hashes a single value."""
       if isinstance(value, set):
-        return hash((hash(frozenset(value)), 1))
+        return hash(frozenset(value))
       elif isinstance(value, (list, tuple)):
         value_hash_list = [isinstance(value, list)]
         for element in value:
