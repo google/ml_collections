@@ -474,6 +474,24 @@ class ConfigDictTest(parameterized.TestCase):
     with self.assertRaises(AttributeError):
       del cfg.field
 
+  def testRetryLockAfterRequiredValueError(self):
+    cfg = config_dict.ConfigDict()
+    cfg.data = config_dict.ConfigDict()
+    cfg.data.path = config_dict.required_placeholder(str)
+    cfg.data.model = config_dict.ConfigDict({'width': 64})
+    cfg.model = config_dict.ConfigDict({'width': 32})
+
+    with self.assertRaisesRegex(config_dict.RequiredValueError, 'data[.]path'):
+      cfg.lock()
+    self.assertFalse(cfg.is_locked)
+    self.assertFalse(cfg.data.is_locked)
+
+    cfg.data.path = 'data'
+    self.assertIs(cfg.lock(), cfg)
+    for model in (cfg.data.model, cfg.model):
+      with self.assertRaises(AttributeError):
+        model.wdith = 128
+
   def testUnlocking(self):
     """Tests unlock mechanism."""
     cfg = config_dict.ConfigDict()

@@ -736,6 +736,8 @@ class ConfigDict:
         if isinstance(element, ConfigDict):
           element.lock()
       except RequiredValueError as e:
+        # Allow a retry to visit fields skipped after the missing value.
+        super(ConfigDict, self).__setattr__('_locked', False)
         _update_required_value_error_path(e, field)
         raise
     return self
