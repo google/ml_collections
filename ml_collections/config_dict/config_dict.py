@@ -1402,7 +1402,9 @@ class ConfigDict:
       for key, value in other.items(**iteritems_kwargs):  # pytype: disable=wrong-keyword-args
         if key not in self:
           self[key] = value
-        elif isinstance(self._fields[key], ConfigDict):
+        elif isinstance(self._fields[key], ConfigDict) and isinstance(
+            other[key], (dict, ConfigDict)
+        ):
           self[key].update(other[key])
         elif (isinstance(self._fields[key], FieldReference) and
               isinstance(value, FieldReference)):
