@@ -416,6 +416,26 @@ class ConfigDictTest(parameterized.TestCase):
     with self.assertRaises(TypeError):
       child.value = 2
 
+  def testIgnoreTypeRestoresChildrenWhenTraversalFails(self):
+    child = config_dict.ConfigDict()
+    unsafe_child = config_dict.ConfigDict(type_safe=False)
+
+    class BrokenList(list):
+
+      def __iter__(self):
+        raise RuntimeError('traversal failed')
+
+    # The stack visits both children before trying to iterate the broken list.
+    items = [BrokenList(), child, unsafe_child]
+    cfg = config_dict.ConfigDict({'values_list': items})
+    with self.assertRaisesRegex(RuntimeError, 'traversal failed'):
+      with cfg.ignore_type():
+        self.fail('Traversal should fail before entering the context')
+
+    self.assertTrue(cfg.is_type_safe)
+    self.assertTrue(child.is_type_safe)
+    self.assertFalse(unsafe_child.is_type_safe)
+
   def testIgnoreTypeRestoresSharedChildrenAfterError(self):
     child = config_dict.ConfigDict({'value': 1})
     unsafe_child = config_dict.ConfigDict({'value': 2}, type_safe=False)
