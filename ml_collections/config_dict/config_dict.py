@@ -2134,7 +2134,14 @@ def recursive_rename(conf, old_name, new_name):
   Returns:
     A ConfigDict which is a copy of conf but with all instances of old_name
     replaced with new_name.
+
+  Raises:
+    ValueError: If renaming would overwrite an existing sibling field.
   """
+  if old_name != new_name and old_name in conf and new_name in conf:
+    raise ValueError(
+        f'Cannot rename {old_name!r} to {new_name!r}: both fields exist.'
+    )
   new_conf = ConfigDict()
   for name, c in conf.items():
     if isinstance(c, ConfigDict):

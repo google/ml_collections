@@ -1665,6 +1665,24 @@ class ConfigDictUpdateTest(absltest.TestCase):
     cfg = config_dict.ConfigDict(dict(a=1))
     self.assertTrue(yaml.load(cfg.to_yaml(), yaml.UnsafeLoader)._convert_dict)
 
+  def testRecursiveRenameRejectsSiblingCollision(self):
+    for sort_keys in (True, False):
+      with self.subTest(sort_keys=sort_keys):
+        child = config_dict.ConfigDict(sort_keys=sort_keys)
+        child.old_rate = 0.1
+        child.new_rate = 0.2
+        cfg = config_dict.create(optimizer=child)
+        with self.assertRaisesRegex(ValueError, 'old_rate.*new_rate'):
+          config_dict.recursive_rename(cfg, 'old_rate', 'new_rate')
+        self.assertEqual(cfg.optimizer.to_dict(),
+                         {'old_rate': 0.1, 'new_rate': 0.2})
+
+  def testRecursiveRenameAllowsSameNameAndSeparateBranches(self):
+    cfg = config_dict.create(a=dict(old=1), b=dict(new=2))
+    self.assertEqual(config_dict.recursive_rename(cfg, 'old', 'old'), cfg)
+    renamed = config_dict.recursive_rename(cfg, 'old', 'new')
+    self.assertEqual(renamed.to_dict(), {'a': {'new': 1}, 'b': {'new': 2}})
+
   def testRecursiveRename(self):
     """Test recursive_rename.
 
