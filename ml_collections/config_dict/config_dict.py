@@ -754,13 +754,21 @@ class ConfigDict:
     Returns:
       self
     """
+    self._unlock()
+    return self
+
+  def _unlock(self, stack=None):
+    if stack is not None:
+      # Keep a reference even if this node is removed from the tree.
+      stack.callback(self.lock)
     super(ConfigDict, self).__setattr__('_locked', False)
     for element in self._fields.values():
       element = _get_computed_value(element)
-
       if isinstance(element, ConfigDict) and element.is_locked:
-        element.unlock()
-    return self
+        if stack is None:
+          element.unlock()
+        else:
+          element._unlock(stack)
 
   def get(self, key: str, default=None):
     """Returns value if key is present, or a user defined value otherwise."""
@@ -1319,12 +1327,10 @@ class ConfigDict:
   @contextlib.contextmanager
   def unlocked(self):
     """Context manager which temporarily unlocks a ConfigDict."""
-    was_locked = self._locked
-    if was_locked: self.unlock()
-    try:
+    with contextlib.ExitStack() as stack:
+      if self._locked:
+        self._unlock(stack)
       yield self
-    finally:
-      if was_locked: self.lock()
 
   @contextlib.contextmanager
   def ignore_type(self):
@@ -1898,7 +1904,7 @@ class FrozenConfigDict(ConfigDict):
   def lock(self):
     raise AttributeError('FrozenConfigDict is immutable. Cannot call lock().')
 
-  def unlock(self):
+  def _unlock(self, stack=None):
     raise AttributeError('FrozenConfigDict is immutable. Cannot call unlock().')
 
   def __hash__(self):

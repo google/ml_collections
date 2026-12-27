@@ -452,6 +452,34 @@ class ConfigDictTest(parameterized.TestCase):
     cfg.string = -123
     cfg.int = 12.8
 
+  def testUnlockedRelocksDetachedSharedChild(self):
+    child = config_dict.create(width=32)
+    first = config_dict.create(model=child).lock()
+    second = config_dict.create(model=child).lock()
+    with first.unlocked():
+      self.assertFalse(child.is_locked)
+      del first.model
+    self.assertIs(second.model, child)
+    with self.assertRaises(AttributeError):
+      second.model.wdith = 64
+
+  def testUnlockedRelocksReplacedDescendantOnError(self):
+    child = config_dict.create(width=32)
+    cfg = config_dict.create(outer=dict(model=child)).lock()
+    with self.assertRaisesRegex(RuntimeError, 'stop'):
+      with cfg.unlocked():
+        cfg.outer.model = config_dict.create(width=64)
+        raise RuntimeError('stop')
+    self.assertTrue(child.is_locked)
+    self.assertTrue(cfg.outer.model.is_locked)
+
+  def testUnlockedRejectsLockedFrozenConfig(self):
+    frozen = config_dict.FrozenConfigDict(config_dict.create(x=1).lock())
+    with self.assertRaisesRegex(AttributeError, 'immutable'):
+      with frozen.unlocked():
+        self.fail('Frozen config was unlocked')
+    self.assertTrue(frozen.is_locked)
+
   def testLocking(self):
     """Tests lock mechanism."""
     cfg = config_dict.ConfigDict()
